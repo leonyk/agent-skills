@@ -1,11 +1,19 @@
 ---
 name: oracle-ppt-template
-description: 在 macOS 安装或检查 PPT Master 的固定 Oracle Brand 与 Layout，处理重复安装、模板冲突及中断恢复。用户请求制作演示文稿时使用 PPT Master；请求安装、注册或恢复 Oracle 模板时使用本技能。
+description: 在 macOS 安装或检查 PPT Master 的 Oracle Brand 与 Layout，处理重复安装、冲突及中断恢复。制作 PPT 时识别「用 baseline」并将随包的 Baseline Style 交给 PPT Master。
 ---
 
 # 安装 Oracle 模板
 
-以本文件所在目录为技能根。仅通过 `scripts/install.py` 的 `inspect`、`plan`、`apply`、`recover` 操作目标；该入口调用 `runtime.py` 完成运行时准备、兼容性验证及隔离注册。参数见[命令说明](references/cli.md)，发布范围见[版本与限制](references/release.md)。
+以本文件所在目录为技能根。
+
+## 使用 Baseline Style
+
+制作 PPT 时，用户说「用 baseline」或明确选择 Baseline Style，就将技能根下 `styles/baseline/` 的绝对路径交给 PPT Master，作为本次显式 Style 工作区。用户可以同时选用 Oracle Brand 和 Layout。规则见 [Baseline Style](styles/baseline/templates/design_spec.md)。
+
+## 安装 Oracle Brand 与 Layout
+
+仅通过 `scripts/install.py` 的 `inspect`、`plan`、`apply`、`recover` 操作目标。该入口调用 `runtime.py` 完成运行时准备、兼容性验证及隔离注册。参数见[命令说明](references/cli.md)，发布范围见[版本与限制](references/release.md)。
 
 1. **先检查。** 用 macOS 上的 Python 3.11+ 读取入口 `--help`，运行 `inspect`。先检查全局；已有项目根时另查项目。仅检查用户提供及客户端已知的技能路径。展示每个不同真实目录的候选、显示路径、范围、解释器和兼容结果；把同一真实目录的别名归为一个候选。未经探测的候选明确标为 `unprobed`，不能称为兼容。入口缺失、系统不支持或检查失败时报告具体阻碍。
 2. **取得两个选择。** 分别取得“PPT Master 使用全局还是项目范围”和“Oracle 模板安装到全局还是项目范围”，并取得项目绝对路径。会话中已有明确选择时直接复用。缺少的选择各问一次，不从另一个选择推断。两个范围不一致时停止，在下载、建环境和目标写入前请用户对齐；有歧义时只澄清歧义。两个选择都为项目时，可在已有全局安装之外新建独立项目运行时。

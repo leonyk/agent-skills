@@ -1,6 +1,6 @@
 # 安装 Oracle 模板
 
-本插件在 macOS 上安装固定 Oracle Brand 与 Layout，并复用兼容的 PPT Master，或按用户选择创建独立运行时。Codex 和 Cursor 使用同一份技能及 Python 安装器。需要 Python 3.11+、Git，以及下载固定来源和依赖的网络连接。
+本插件在 macOS 上安装固定的 Oracle Brand 与 Layout，并复用兼容的 PPT Master，或按用户选择创建独立运行时。插件附带可按需选用的 Baseline Style。Codex 和 Cursor 使用同一份技能及 Python 安装器。安装器需要 Python 3.11+、Git，以及下载固定来源和依赖的网络连接。
 
 ## 在 Codex 中加载
 
@@ -48,6 +48,12 @@ Cursor 官方文档列出 `.agents/skills/`、`.cursor/skills/` 及其用户级�
 相同模板且索引正确时完整跳过。缺少合法注册条目时补注册。发生冲突时，agent 展示全部差异、完整备份安排和计划摘要，取得你对该计划的明确批准后才更新。摘要用于检测计划是否过期，本身不是批准。
 
 具体执行顺序见[安装技能](skills/oracle-ppt-template/SKILL.md)，手动命令与恢复步骤见[命令说明](skills/oracle-ppt-template/references/cli.md)。安装结束后核对 JSON 验证结果中的实际目标、解释器、备份和事务回执。中断后保留回执，使用 `recover` 协调现场；第三方改动会阻止覆盖。
+
+## 使用 Baseline Style
+
+在启用 `oracle-ppt-template` 的会话中说「用 baseline」，即可在本次制作用上这组文案、证据和配图默认规则。技能会将随包的 `styles/baseline/` 工作区交给 PPT Master，可与 Oracle Brand 和 Layout 一起选用。 [查看 Baseline 规范](skills/oracle-ppt-template/styles/baseline/templates/design_spec.md)
+
+从克隆的仓库直接使用时，把 `skills/oracle-ppt-template/skills/oracle-ppt-template/styles/baseline/` 的绝对路径作为 Style 工作区提供给 PPT Master。
 
 ## 核对支持范围
 
