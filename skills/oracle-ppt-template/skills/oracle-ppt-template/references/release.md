@@ -4,6 +4,7 @@
 
 - 官方基线为 PPT Master `v6.8.0`，提交 `5e8856be0da8e6bc85c4aa28acc614478f7b7137`，使用官方仓库中的 `skills/ppt-master/`。新安装从该来源和固定兼容补丁重建。
 - Oracle 载荷固定为 2026-11-10 分享包。原 manifest SHA-256 为 `92fc5d711795490b77814970c81827d0bf6f110ddbb2ea14b5749d72681a9a0a`，包含 Brand 7 个文件、Layout 131 个文件和 23 个页面 SVG。更新这些字节需要新的明确发布。
+- Baseline Style 的规范、SHA-256 和预期注册项由插件包维护。安装器通过所选 PPT Master 的注册工具将它登记为 `style/baseline`。运行时锁定版本与 Oracle 载荷沿用原发布。
 - 支持目标为 macOS，Python 最低为 3.11。解释器和固定依赖要求见发布清单及 `requirements.lock`。运行时重建曾在 macOS arm64、CPython 3.14.0 上验证；最低版本声明不表示已逐一实测其他 Python 版本或 Intel macOS。
 - 依赖限定为 `python-pptx`、`PyYAML`、`Pillow`、`XlsxWriter`、`lxml`、`typing-extensions`。新装环境按锁定版本与哈希创建。可选 AI、网页、PDF、音频服务以及上游的全部资源和功能不在本次承诺内。
 

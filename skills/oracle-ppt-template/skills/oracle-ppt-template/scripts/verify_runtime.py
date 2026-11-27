@@ -252,7 +252,9 @@ def probe(runtime: Path, work: Path) -> dict:
     project = work / "project"
     project.mkdir()
     rt.run([str(python), "-B", str(runtime / "scripts/apply_template.py"), str(project),
-            "--root", str(runtime / "templates/brands/oracle"), "--root", str(runtime / "templates/layouts/oracle")], work=logs, name="apply")
+            "--root", str(runtime / "templates/brands/oracle"), "--root", str(runtime / "templates/layouts/oracle"),
+            "--root", str(runtime / "templates/styles/baseline")], work=logs, name="apply")
+    require((project / "templates/design_spec.style.baseline.md").is_file(), "Baseline project spec missing")
     before = check_bindings(project)
     moved = work / "moved-project"
     project.rename(moved)
@@ -475,7 +477,7 @@ def classification_checks(runtime: Path, python: Path, work: Path) -> dict:
     original_registrar = registrar.read_text()
     registrar.write_text(original_registrar.replace('index[tid] = payload["entry"]', 'index[tid] = None'))
     expect_failure("invalid_registry", lambda: rt.prepare_registration_view(unknown, python, work / "bad-registry-view", work / "bad-registry-logs"),
-                   "invalid Oracle registry entry", results)
+                   "invalid bundled registry entry", results)
     registrar.write_text(original_registrar)
     (unknown / "scripts/svg_to_pptx/pptx_package/template_language.py").unlink()
     check("incompatible", unknown, "blocked", python)

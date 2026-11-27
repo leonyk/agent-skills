@@ -25,13 +25,16 @@ import runtime as rt
 
 
 SCHEMA = 1
-KINDS = ("brand", "layout")
+KINDS = rt.KINDS
 RELATIVE_OBJECTS = {
-    "brand": "templates/brands/oracle",
-    "layout": "templates/layouts/oracle",
-    "brand_index": "templates/brands/brands_index.json",
-    "layout_index": "templates/layouts/layouts_index.json",
+    **{kind: f"templates/{kind}s/{identifier}" for kind, identifier in rt.TEMPLATE_IDS.items()},
+    **{kind + "_index": f"templates/{kind}s/{kind}s_index.json" for kind in KINDS},
 }
+
+
+def object_paths(kinds):
+    return {name: path for name, path in RELATIVE_OBJECTS.items()
+            if name.removesuffix("_index") in kinds}
 EXIT = {"usage": 2, "blocked": 3, "stale": 4, "busy": 5,
         "confirmation_required": 6, "recovery_conflict": 7,
         "rolled_back": 8, "invalid_plan": 9, "interrupted": 10}
@@ -414,8 +417,11 @@ def paths_for(target: Path, plan_id: str, work: Path) -> dict:
 
 
 def implementation() -> dict:
-    return {name: rt.sha256((Path(__file__).parent / name).read_bytes())
-            for name in ("installer.py", "install.py", "runtime.py", "verify_runtime.py")}
+    sources = {name: Path(__file__).parent / name
+               for name in ("installer.py", "install.py", "runtime.py", "verify_runtime.py")}
+    sources["baseline_spec"] = rt.template_source("style") / "templates/design_spec.md"
+    sources["package_files"] = rt.RELEASE / "package-files.json"
+    return {name: rt.sha256(path.read_bytes()) for name, path in sources.items()}
 
 
 LOADED_IMPLEMENTATION = implementation()
@@ -463,21 +469,21 @@ def interpreter_snapshot(python: Path, work: Path) -> dict:
     return result
 
 
-def read_library(target: Path) -> tuple[dict, dict, dict]:
+def read_library(target: Path, kinds=KINDS) -> tuple[dict, dict, dict]:
     images, raw, values = {}, {}, {}
-    for name, relative in RELATIVE_OBJECTS.items():
+    for name, relative in object_paths(kinds).items():
         path = target / relative
         safe_path(path, directory=name in KINDS)
         images[name] = snapshot(path)
-    for kind in KINDS:
+    for kind in kinds:
         directory = target / "templates" / (kind + "s")
         index = directory / (kind + "s_index.json")
         raw[kind] = index.read_bytes() if index.exists() else b"{}\n"
         values[kind] = json_value(raw[kind])
         if not isinstance(values[kind], dict):
             raise InstallFailure("blocked", f"{kind} index must be a JSON object")
-        if not index.exists() and directory.exists() and any(p.is_dir() and p.name != "oracle" for p in directory.iterdir()):
-            raise InstallFailure("blocked", f"Missing {kind} index beside non-Oracle workspaces")
+        if not index.exists() and directory.exists() and any(p.is_dir() and p.name != rt.TEMPLATE_IDS[kind] for p in directory.iterdir()):
+            raise InstallFailure("blocked", f"Missing {kind} index beside other workspaces")
         for name in values[kind]:
             if not name or name in {".", ".."} or "/" in name or "\\" in name:
                 raise InstallFailure("blocked", f"Unsafe index key: {name!r}")
@@ -491,7 +497,7 @@ def read_library(target: Path) -> tuple[dict, dict, dict]:
 def qualify(target: Path, python: Path, work: Path, key: bytes) -> tuple[dict, dict, dict]:
     code = code_snapshot(target)
     interpreter = interpreter_snapshot(python, work / "interpreter-read")
-    authority = {"release": rt.release_digest(), "implementation": {k: v for k, v in current_sources().items() if k in {"runtime.py", "verify_runtime.py"}},
+    authority = {"release": rt.release_digest(), "implementation": current_sources(),
                  "fingerprint": rt.fingerprint(target), "code_preimages_sha256": digest(code),
                  "interpreter_sha256": digest(interpreter)}
     cache_id = digest(authority)
@@ -506,7 +512,7 @@ def qualify(target: Path, python: Path, work: Path, key: bytes) -> tuple[dict, d
     assessment = rt.assess_runtime(target, python=python, work=probe_work)
     if assessment.action != "reuse":
         raise InstallFailure("blocked", assessment.reason, runtime=str(target), assessment=asdict(assessment))
-    entries = {kind: json_value((probe_work / "registration-view/templates" / (kind + "s") / (kind + "s_index.json")).read_bytes())["oracle"]
+    entries = {kind: json_value((probe_work / "registration-view/templates" / (kind + "s") / (kind + "s_index.json")).read_bytes())[rt.TEMPLATE_IDS[kind]]
                for kind in KINDS}
     if not same_json(entries, rt.load_release()["oracle_entries"]):
         raise InstallFailure("blocked", "Qualified registry differs from the frozen official Oracle entries")
@@ -584,12 +590,12 @@ def plan_install(chosen: Selection, explicit: Path | None, python: Path, work: P
     if target_exists:
         for kind, index in values.items():
             for name in index:
-                if name != "oracle":
+                if name != rt.TEMPLATE_IDS[kind]:
                     ancestors.update(safe_path(target / "templates" / (kind + "s") / name, directory=True, absent_ok=False))
     key = work_key(work, create=True)
     ancestors.update(safe_path(work, directory=True, absent_ok=False))
     release = rt.release_digest()
-    payload = {kind: snapshot(rt.PAYLOAD / "templates" / (kind + "s") / "oracle") for kind in KINDS}
+    payload = {kind: snapshot(rt.template_source(kind)) for kind in KINDS}
     python = absolute(python)
     if target_exists:
         binding = rt.read_binding(target)
@@ -608,7 +614,7 @@ def plan_install(chosen: Selection, explicit: Path | None, python: Path, work: P
         _, originals, values = read_library(reference)
         generated = rt.prepare_registration_view(reference, reference_python,
             work / "registration" / plan_id, work / "registration-logs" / plan_id, indices=originals)
-        expected = {kind: json_value(raw)["oracle"] for kind, raw in generated.items()}
+        expected = {kind: json_value(raw)[rt.TEMPLATE_IDS[kind]] for kind, raw in generated.items()}
         proof = {"source": "pinned_private_planning_reference", "registrar_invoked": True,
                  "runtime": str(reference), "python": str(reference_python)}
         runtime_action, environment = "install", paths["environment"]
@@ -616,9 +622,9 @@ def plan_install(chosen: Selection, explicit: Path | None, python: Path, work: P
     equal = all(content(preimages[kind]) == content(payload[kind]) for kind in KINDS)
     if not same_json(expected, rt.load_release()["oracle_entries"]) or any(not isinstance(v, dict) for v in expected.values()):
         raise InstallFailure("blocked", "Oracle entries differ from the frozen official registry")
-    registered = all("oracle" in values[kind] and same_json(values[kind]["oracle"], expected[kind]) for kind in KINDS)
+    registered = all(rt.TEMPLATE_IDS[kind] in values[kind] and same_json(values[kind][rt.TEMPLATE_IDS[kind]], expected[kind]) for kind in KINDS)
     conflict = any(preimages[kind]["kind"] != "absent" and content(preimages[kind]) != content(payload[kind]) for kind in KINDS)
-    conflict |= any("oracle" in values[kind] and not same_json(values[kind]["oracle"], expected[kind]) for kind in KINDS)
+    conflict |= any(rt.TEMPLATE_IDS[kind] in values[kind] and not same_json(values[kind][rt.TEMPLATE_IDS[kind]], expected[kind]) for kind in KINDS)
     action = "replace" if conflict else "keep" if equal and registered else "register" if equal else "install"
     if target_exists and action != "keep":
         generated = rt.prepare_registration_view(reference, reference_python,
@@ -627,15 +633,15 @@ def plan_install(chosen: Selection, explicit: Path | None, python: Path, work: P
         generated = originals
     for kind, raw in generated.items():
         candidate = json_value(raw)
-        if not same_json({k: v for k, v in candidate.items() if k != "oracle"},
-                         {k: v for k, v in values[kind].items() if k != "oracle"}):
+        if not same_json({k: v for k, v in candidate.items() if k != rt.TEMPLATE_IDS[kind]},
+                         {k: v for k, v in values[kind].items() if k != rt.TEMPLATE_IDS[kind]}):
             raise InstallFailure("blocked", "Runtime registrar changed a non-Oracle JSON value or type")
-        if not same_json(candidate.get("oracle"), expected[kind]):
+        if not same_json(candidate.get(rt.TEMPLATE_IDS[kind]), expected[kind]):
             raise InstallFailure("blocked", "Runtime registrar disagrees with its qualified Oracle entry")
     candidate_indices = {kind: base64.b64encode(raw).decode() for kind, raw in generated.items()}
     changes = []
     for kind in KINDS:
-        changes += differences(target / RELATIVE_OBJECTS[kind], rt.PAYLOAD / "templates" / (kind + "s") / "oracle",
+        changes += differences(target / RELATIVE_OBJECTS[kind], rt.template_source(kind),
                                preimages[kind], payload[kind], RELATIVE_OBJECTS[kind])
         raw = generated[kind]
         original = (target / RELATIVE_OBJECTS[kind + "_index"]).read_bytes() if target_exists and preimages[kind + "_index"]["kind"] != "absent" else b""
@@ -653,7 +659,7 @@ def plan_install(chosen: Selection, explicit: Path | None, python: Path, work: P
         changes.insert(0, {"path": str(target), "change": "install_runtime", "files": rt.load_release()["runtime_files"],
                            "binding": {"python": bound_python, "environment": environment, "release_sha256": release}})
     postconditions = {"payload": {kind: content(value) for kind, value in payload.items()},
-                      "non_oracle": {kind: {k: v for k, v in value.items() if k != "oracle"} for kind, value in values.items()},
+                      "non_oracle": {kind: {k: v for k, v in value.items() if k != rt.TEMPLATE_IDS[kind]} for kind, value in values.items()},
                       "runtime_fingerprint": rt.fingerprint(reference)}
     if runtime_action == "install":
         files = dict(rt.load_release()["runtime_files"])
@@ -683,7 +689,7 @@ def plan_install(chosen: Selection, explicit: Path | None, python: Path, work: P
             "changes": changes, "backups": backups, "paths": paths}
 
 
-def load_plan(path: Path, work: Path) -> tuple[InstallPlan, bytes]:
+def load_plan(path: Path, work: Path, *, for_recovery: bool = False) -> tuple[InstallPlan, bytes]:
     key = work_key(work)
     safe_path(path, directory=False, absent_ok=False)
     if not inside(path, work):
@@ -718,7 +724,9 @@ def load_plan(path: Path, work: Path) -> tuple[InstallPlan, bytes]:
                 raise ValueError("Environment path differs")
         elif plan.environment is not None or plan.python != plan.bound_python:
             raise ValueError("Reuse cannot change the environment")
-        if set(plan.preimages) != set(RELATIVE_OBJECTS) or set(plan.indices) != set(KINDS) or set(plan.expected_entries) != set(KINDS):
+        kinds = set(plan.indices)
+        accepted_kinds = (set(KINDS), {"brand", "layout"}) if for_recovery else (set(KINDS),)
+        if kinds not in accepted_kinds or set(plan.preimages) != set(object_paths(kinds)) or set(plan.expected_entries) != kinds:
             raise ValueError("Managed object set differs")
         expected_backups = {name: {"path": str(Path(expected_paths["backup"]) / name),
                            "absence_marker": str(Path(expected_paths["backup"]) / (name + ".absent.json")),
@@ -727,9 +735,9 @@ def load_plan(path: Path, work: Path) -> tuple[InstallPlan, bytes]:
             raise ValueError("Backup paths differ")
         for kind, encoded in plan.indices.items():
             index = json_value(base64.b64decode(encoded, validate=True))
-            if not isinstance(plan.expected_entries[kind], dict) or not isinstance(index, dict) or "oracle" not in index or not same_json(index["oracle"], plan.expected_entries[kind]):
+            if not isinstance(plan.expected_entries[kind], dict) or not isinstance(index, dict) or not same_json(index.get(rt.TEMPLATE_IDS[kind]), plan.expected_entries[kind]):
                 raise ValueError("Candidate Oracle registration differs")
-            if not same_json({k: v for k, v in index.items() if k != "oracle"}, plan.postconditions["non_oracle"][kind]):
+            if not same_json({k: v for k, v in index.items() if k != rt.TEMPLATE_IDS[kind]}, plan.postconditions["non_oracle"][kind]):
                 raise ValueError("Candidate changed non-Oracle entries")
         stored = work / "plans" / (plan.id + ".json")
         safe_path(stored, directory=False, absent_ok=False)
@@ -915,7 +923,7 @@ def initial_receipt(plan: InstallPlan) -> TransactionReceipt:
                        "before": {"kind": "absent"}, "after": None, "state": "preparing"}]
     else:
         operations = []
-        for name, rel in RELATIVE_OBJECTS.items():
+        for name, rel in object_paths(plan.indices).items():
             before = plan.preimages[name]
             if name in KINDS:
                 changed = content(before) != plan.postconditions["payload"][name]
@@ -963,13 +971,13 @@ def make_backups(plan: InstallPlan, receipt: TransactionReceipt, key: bytes):
 
 
 def verify_postconditions(plan: InstallPlan, target: Path):
-    images, _, values = read_library(target)
-    for kind in KINDS:
+    images, _, values = read_library(target, plan.indices)
+    for kind in plan.indices:
         if content(images[kind]) != plan.postconditions["payload"][kind]:
             raise InstallFailure("recovery_conflict", f"Published {kind} differs from the complete frozen payload")
-        if not same_json(values[kind].get("oracle"), plan.expected_entries[kind]):
+        if not same_json(values[kind].get(rt.TEMPLATE_IDS[kind]), plan.expected_entries[kind]):
             raise InstallFailure("recovery_conflict", f"Published {kind} registration differs")
-        if not same_json({k: v for k, v in values[kind].items() if k != "oracle"}, plan.postconditions["non_oracle"][kind]):
+        if not same_json({k: v for k, v in values[kind].items() if k != rt.TEMPLATE_IDS[kind]}, plan.postconditions["non_oracle"][kind]):
             raise InstallFailure("recovery_conflict", f"Non-Oracle {kind} values changed")
     if rt.fingerprint(target) != plan.postconditions["runtime_fingerprint"]:
         raise InstallFailure("recovery_conflict", "Published runtime fingerprint differs")
@@ -1018,7 +1026,7 @@ def prepare_transaction(plan: InstallPlan, receipt: TransactionReceipt, key: byt
         for kind in KINDS:
             if indices[kind] != base64.b64decode(plan.indices[kind]):
                 raise InstallFailure("stale", "Actual runtime registrar differs from the planned index bytes")
-            shutil.copytree(rt.PAYLOAD / "templates" / (kind + "s") / "oracle", destination / RELATIVE_OBJECTS[kind])
+            shutil.copytree(rt.template_source(kind), destination / RELATIVE_OBJECTS[kind])
             (destination / RELATIVE_OBJECTS[kind + "_index"]).write_bytes(indices[kind])
         verify_postconditions(plan, destination)
         receipt.verification["capability"] = {"source": proof["source"], "evidence": proof["evidence"]}
@@ -1027,7 +1035,7 @@ def prepare_transaction(plan: InstallPlan, receipt: TransactionReceipt, key: byt
         for op in receipt.operations:
             destination = Path(op["stage"])
             if op["name"] in KINDS:
-                shutil.copytree(rt.PAYLOAD / "templates" / (op["name"] + "s") / "oracle", destination)
+                shutil.copytree(rt.template_source(op["name"]), destination)
             else:
                 destination.write_bytes(base64.b64decode(plan.indices[op["name"].removesuffix("_index")]))
     for op in receipt.operations:
@@ -1243,7 +1251,7 @@ def apply_plan(path: Path, work: Path, confirm: str | None = None, archive: Path
 
 
 def recover_plan(path: Path, work: Path, requested: str | None = None, mode: str = "exception") -> dict:
-    plan, key = load_plan(path, work)
+    plan, key = load_plan(path, work, for_recovery=True)
     receipt_path = Path(plan.paths["receipt"])
     safe_path(receipt_path, directory=False, absent_ok=False)
     try:

@@ -4,7 +4,8 @@
     "payload/",
     "runtime-release/",
     "scripts/runtime.py",
-    "scripts/verify_runtime.py"
+    "scripts/verify_runtime.py",
+    "styles/baseline/"
   ],
   "files": [
     "payload/manifest.json",
@@ -157,12 +158,27 @@
     "runtime-release/requirements.lock",
     "runtime-release/runtime-lock.json",
     "scripts/runtime.py",
-    "scripts/verify_runtime.py"
+    "scripts/verify_runtime.py",
+    "styles/baseline/templates/design_spec.md"
   ],
   "source_notices": {
     "payload/分享包说明.md": "156fd9fa0d69d80dbc245e797d03fd6d64a5e9eb81dab45ee9c446c9381b2788",
     "runtime-release/LICENSE": "80cefc234c1ec12a8cece4344f16300c634fa03df7891686fcf979e3828f0921",
     "runtime-release/SPONSORS.md": "895259dd87f59bfd2aea540b48fad80e48562cf790b4a54fd839348548281c98",
     "runtime-release/SPONSORS_CN.md": "f6e8df2978c1140d3b9607d69e0a81b2d7e05e0632738f6fb436bc5dbe36ae97"
+  },
+  "baseline_style": {
+    "sha256": {
+      "templates/design_spec.md": "055aee1358fc6f58b6e65b4fb677f596ca59f4bbef37dadbc307af40e17bc3fd"
+    },
+    "entry": {
+      "summary": "通用演示文案、证据表达和图片与图标使用的默认规则",
+      "keywords": [
+        "presentation",
+        "writing",
+        "evidence",
+        "imagery"
+      ]
+    }
   }
 }

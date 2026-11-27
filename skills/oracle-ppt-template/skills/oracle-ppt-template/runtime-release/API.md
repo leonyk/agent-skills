@@ -4,9 +4,9 @@
 
 ## Release and payload
 
-`load_release() -> dict` verifies patch bytes, declared patch paths, the dependency lock, the original payload manifest, and all 138 Oracle files. `release_digest() -> str` identifies that validated release manifest. The installer binds this digest into its plan and rechecks it before preparation and publication.
+`load_release() -> dict` verifies the pinned runtime and all bundled templates. `release_digest() -> str` hashes the runtime lock. The installer also binds the Baseline spec and package inventory hashes into the plan and rechecks them before publication.
 
-`verify_payload() -> dict` returns the original manifest after checking the complete Brand and Layout file sets and 23 page SVGs. `PAYLOAD` is the plugin-local payload directory. Workspaces are `PAYLOAD / "templates/brands/oracle"` and `PAYLOAD / "templates/layouts/oracle"`.
+`verify_payload() -> dict` checks the Oracle Brand and Layout file sets, all 23 page SVGs, and the bundled Baseline Style. It returns the verified manifest with the Style entry. `template_source(kind)` locates each workspace in the plugin.
 
 `fingerprint(runtime: Path) -> dict[str, str]` hashes the controlled code, documentation, and static resources. It excludes the four mutable template libraries. Missing files and symlinks inside controlled paths fail. This fingerprint is not a capability verdict.
 
@@ -46,9 +46,9 @@ A managed candidate must match its release and controlled hashes. An unmanaged c
 
 `prepare_registration_view(runtime: Path, python: Path, view: Path, work: Path, *, indices: dict[str, bytes] | None = None) -> dict[str, bytes]`
 
-`view` must be absent and must be a caller-owned isolated location. `work` holds logs and isolated process homes. The function copies the declared runtime code and static resources, excluding mutable libraries and the managed binding. It copies the frozen Oracle workspaces and the supplied original index bytes. `indices` has the keys `brand` and `layout`. When omitted, these two indices are read from the selected runtime. Malformed JSON, duplicate keys, and non-object indices fail.
+`view` must be absent and must be a caller-owned isolated location. `work` holds logs and isolated process homes. The function copies the declared runtime code and static resources, excluding mutable libraries and the managed binding. It copies the bundled workspaces and the supplied original index bytes. `indices` has the keys `brand`, `layout`, and `style`. When omitted, the function reads all three indices from the selected runtime. Malformed JSON, duplicate keys, and non-object indices fail.
 
-The copied runtime's own `register_template.py oracle --kind <kind>` runs first with `--dry-run`, then without it. The dry run must preserve index bytes. Both final Oracle entries must equal the pinned official registrar's output in `runtime-lock.json`, and every other JSON value must remain unchanged. The frozen Oracle files are checked again. The return value contains the two candidate index byte strings. The caller publishes them through its own transaction; the real library's registration CLI is never invoked.
+The copied runtime runs `register_template.py <id> --kind <kind>` first with `--dry-run`, then without it. The dry run must preserve index bytes. Each resulting entry must match the pinned entry for that workspace. The check also verifies every other index entry and the bundled template hashes. The caller publishes the three candidate indices through its own transaction.
 
 Unexpected production modules in the script import tree block reuse. Development files under `scripts/tests/` are fingerprinted and copied into the view, so they cannot silently disappear from the program being tested. Data-only Ruff, pytest, and mypy caches are excluded; executable files and symlinks inside those caches block reuse. Bytecode caches for declared source files retain their source timestamps. The view excludes credentials, environment directories, and user projects.
 

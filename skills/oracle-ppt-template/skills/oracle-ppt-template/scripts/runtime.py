@@ -18,10 +18,18 @@ from typing import Literal
 SKILL = Path(__file__).resolve().parents[1]
 RELEASE = SKILL / "runtime-release"
 PAYLOAD = SKILL / "payload"
-KINDS = ("brand", "layout")
+TEMPLATE_IDS = {"brand": "oracle", "layout": "oracle", "style": "baseline"}
+KINDS = tuple(TEMPLATE_IDS)
 BINDING = "oracle-runtime-binding.json"
 PROXY = "http://127.0.0.1:8080"
 TOOL_CACHES = {".ruff_cache", ".pytest_cache", ".mypy_cache"}
+
+
+def template_source(kind: str) -> Path:
+    identifier = TEMPLATE_IDS[kind]
+    if kind == "style":
+        return SKILL / "styles" / identifier
+    return PAYLOAD / "templates" / (kind + "s") / identifier
 
 
 class RuntimeFailure(ValueError):
@@ -117,6 +125,7 @@ def load_release() -> dict:
     if sha256(deps.read_bytes()) != lock["dependencies_sha256"]:
         raise RuntimeFailure("dependency lock hash mismatch")
     verify_payload(lock)
+    lock["oracle_entries"]["style"] = baseline_style_manifest()["entry"]
     return lock
 
 
@@ -128,7 +137,7 @@ def release_digest() -> str:
 def verify_package() -> dict:
     """Check this module's owned distribution paths; the parent owns other files."""
     specification = read_json(RELEASE / "package-files.json")
-    actual = {p.relative_to(SKILL).as_posix() for directory in (PAYLOAD, RELEASE)
+    actual = {p.relative_to(SKILL).as_posix() for directory in (PAYLOAD, RELEASE, template_source("style"))
               for p in directory.rglob("*") if p.is_file() or p.is_symlink()}
     actual.update({"scripts/runtime.py", "scripts/verify_runtime.py"})
     if actual != set(specification["files"]):
@@ -148,8 +157,9 @@ def verify_payload(lock: dict | None = None) -> dict:
     if sha256(manifest.read_bytes()) != lock["payload_manifest_sha256"]:
         raise RuntimeFailure("payload manifest hash mismatch")
     data = read_json(manifest)
-    for kind, count in (("brand", 7), ("layout", 131)):
-        root = PAYLOAD / "templates" / (kind + "s") / "oracle"
+    data["templates"]["style"] = baseline_style_manifest()
+    for kind, count in (("brand", 7), ("layout", 131), ("style", 1)):
+        root = template_source(kind)
         expected = data["templates"][kind]["sha256"]
         actual = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() or p.is_symlink()}
         if len(expected) != count or actual != set(expected):
@@ -161,6 +171,10 @@ def verify_payload(lock: dict | None = None) -> dict:
     if len(pages) != 23:
         raise RuntimeFailure("payload must contain 23 page SVGs")
     return data
+
+
+def baseline_style_manifest() -> dict:
+    return read_json(RELEASE / "package-files.json")["baseline_style"]
 
 
 def isolated_env(work: Path) -> dict[str, str]:
@@ -397,24 +411,26 @@ def prepare_registration_view(runtime: Path, python: Path, view: Path, work: Pat
         folder = view / "templates" / (kind + "s")
         folder.mkdir(parents=True, exist_ok=True)
         (folder / (kind + "s_index.json")).write_bytes(indices[kind])
-        shutil.copytree(PAYLOAD / "templates" / (kind + "s") / "oracle", folder / "oracle")
+        shutil.copytree(template_source(kind), folder / TEMPLATE_IDS[kind])
     for kind in KINDS:
-        command = [str(python), "-B", str(view / "scripts/register_template.py"), "oracle", "--kind", kind]
+        command = [str(python), "-B", str(view / "scripts/register_template.py"), TEMPLATE_IDS[kind], "--kind", kind]
         index = view / "templates" / (kind + "s") / (kind + "s_index.json")
         run(command + ["--dry-run"], work=work, name=f"register-{kind}-dry")
         if index.read_bytes() != indices[kind]:
             raise RuntimeFailure("register dry-run modified its index")
         run(command, work=work, name=f"register-{kind}")
     result = {}
+    manifest = verify_payload(lock)["templates"]
     for kind in KINDS:
+        identifier = TEMPLATE_IDS[kind]
         raw = (view / "templates" / (kind + "s") / (kind + "s_index.json")).read_bytes()
         actual = index_value(raw)
-        if "oracle" not in actual or {k: v for k, v in actual.items() if k != "oracle"} != {k: v for k, v in values[kind].items() if k != "oracle"}:
-            raise RuntimeFailure(f"registration changed non-Oracle values: {kind}")
-        if actual["oracle"] != lock["oracle_entries"][kind]:
-            raise RuntimeFailure(f"invalid Oracle registry entry: {kind}")
-        root = view / "templates" / (kind + "s") / "oracle"
-        for name, digest in verify_payload(lock)["templates"][kind]["sha256"].items():
+        if {k: v for k, v in actual.items() if k != identifier} != {k: v for k, v in values[kind].items() if k != identifier}:
+            raise RuntimeFailure(f"registration changed unrelated entries: {kind}")
+        if actual.get(identifier) != lock["oracle_entries"][kind]:
+            raise RuntimeFailure(f"invalid bundled registry entry: {kind}/{identifier}")
+        root = view / "templates" / (kind + "s") / identifier
+        for name, digest in manifest[kind]["sha256"].items():
             if sha256(regular(root, name).read_bytes()) != digest:
                 raise RuntimeFailure("registration modified frozen template bytes")
         result[kind] = raw

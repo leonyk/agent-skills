@@ -1,7 +1,7 @@
 {
   "name": "oracle-ppt-template",
-  "version": "0.1.4",
-  "description": "在 macOS 安装或复用 PPT Master，安装 Oracle Brand 与 Layout，并提供独立的 Baseline Style。",
+  "version": "0.1.5",
+  "description": "在 macOS 安装或复用 PPT Master，并安装注册 Oracle Brand、Oracle Layout 和 Baseline Style。",
   "author": {
     "name": "Kai Yin"
   },

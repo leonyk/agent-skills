@@ -256,7 +256,7 @@ class Acceptance:
             target = self.target / ins.RELATIVE_OBJECTS[kind]
             if target.exists():
                 shutil.rmtree(target)
-            shutil.copytree(rt.PAYLOAD / "templates" / (kind + "s") / "oracle", target)
+            shutil.copytree(rt.template_source(kind), target)
             raw = self.good_indices[kind]
             if conflict:
                 spec = target / "templates/design_spec.md"
@@ -265,7 +265,7 @@ class Acceptance:
                 extra.parent.mkdir()
                 extra.write_bytes(b"\x00unknown user bytes\xff\n")
                 data = ins.json_value(raw)
-                data["oracle"] = {"summary": "custom registration", "nested": [True, 1, 1.0]}
+                data[rt.TEMPLATE_IDS[kind]] = {"summary": "custom registration", "nested": [True, 1, 1.0]}
                 raw = json.dumps(data, ensure_ascii=False, indent=4).encode() + b"\n"
             (self.target / ins.RELATIVE_OBJECTS[kind + "_index"]).write_bytes(raw)
 
@@ -293,7 +293,7 @@ class Acceptance:
             shutil.rmtree(self.target / ins.RELATIVE_OBJECTS[kind])
             index = self.target / ins.RELATIVE_OBJECTS[kind + "_index"]
             value = ins.json_value(index.read_bytes())
-            value.pop("oracle")
+            value.pop(rt.TEMPLATE_IDS[kind])
             index.write_text(json.dumps(value, ensure_ascii=False) + "\n")
         planned = self.plan(self.a, "compatible-reuse")
         require((planned["value"]["runtime_action"], planned["value"]["template_action"]) == ("reuse", "install"), "Compatible reuse selected wrong actions")
@@ -304,6 +304,29 @@ class Acceptance:
         require(ins.code_snapshot(self.target) == code_before and ins.snapshot(Path(self.fixtures["project_a"]["environment"]), links=True) == env_before, "Reuse wrote code or dependencies")
         self.validate_sentinels()
         self.checked("compatible_reuse", {"runtime_and_dependencies_unchanged": True, "receipt": planned["value"]["paths"]["receipt"]})
+
+        style = self.target / ins.RELATIVE_OBJECTS["style"]
+        style_index = self.target / ins.RELATIVE_OBJECTS["style_index"]
+        shutil.rmtree(style)
+        value = ins.json_value(style_index.read_bytes())
+        value.pop("baseline")
+        style_index.write_text(json.dumps(value, ensure_ascii=False) + "\n")
+        existing = {name: ins.snapshot(self.target / path) for name, path in ins.RELATIVE_OBJECTS.items()
+                    if name not in {"style", "style_index"}}
+        planned = self.plan(self.a, "baseline-upgrade")
+        require(planned["value"]["runtime_action"] == "reuse" and planned["value"]["template_action"] == "install",
+                "Installing Baseline into an existing library selected the wrong actions")
+        receipt = ins.initial_receipt(ins.InstallPlan(**planned["value"]))
+        require([op["name"] for op in receipt.operations] == ["style", "style_index"],
+                "Baseline upgrade would rewrite the installed Oracle templates")
+        self.apply(planned)
+        require((style / "templates/design_spec.md").read_bytes() ==
+                (rt.template_source("style") / "templates/design_spec.md").read_bytes(), "Baseline bytes differ")
+        require(ins.json_value(style_index.read_bytes())["baseline"] == rt.load_release()["oracle_entries"]["style"],
+                "Baseline registration differs")
+        require(all(ins.snapshot(self.target / ins.RELATIVE_OBJECTS[name]) == before for name, before in existing.items()),
+                "Baseline upgrade changed an existing Oracle object")
+        self.checked("baseline_upgrade", {"receipt": planned["value"]["paths"]["receipt"]})
 
         unknown = self.a / "unmanaged-compatible-runtime"
         if unknown.exists():
@@ -325,7 +348,7 @@ class Acceptance:
         registrar.write_text(text.replace(assignment, "index[tid] = None"))
         poisoned = ins.snapshot(unknown)
         self.plan(self.a, "poisoned-registry", explicit=unknown, python=Path(self.fixtures["project_a"]["python"]),
-                  expected=3, contains="invalid Oracle registry entry")
+                  expected=3, contains="invalid bundled registry entry")
         require(ins.snapshot(unknown) == poisoned, "Rejected registrar was modified")
         registrar.write_text(text)
         shadow = self.target / "scripts/brand_assets"
@@ -341,7 +364,7 @@ class Acceptance:
         for kind in ins.KINDS:
             index = self.target / ins.RELATIVE_OBJECTS[kind + "_index"]
             value = ins.json_value(index.read_bytes())
-            value.pop("oracle")
+            value.pop(rt.TEMPLATE_IDS[kind])
             index.write_text(json.dumps(value, ensure_ascii=False) + "\n")
         trees_before = {kind: ins.snapshot(self.target / ins.RELATIVE_OBJECTS[kind]) for kind in ins.KINDS}
         planned = self.plan(self.a, "missing-registration")
@@ -651,7 +674,8 @@ class Acceptance:
                 self.reset(conflict=True)
                 before = self.library_snapshot(self.target)
                 plan = self.plan(self.a, "fault-" + mode)
-                require(len(ins.initial_receipt(ins.InstallPlan(**plan["value"])).operations) == 4, "Fault fixture does not publish all four objects")
+                require(len(ins.initial_receipt(ins.InstallPlan(**plan["value"])).operations) == len(ins.RELATIVE_OBJECTS),
+                        "Fault fixture does not publish every managed object")
                 if mode == "third_party":
                     stopped = self.stop_at(plan, boundary)
                     changed, restore = self.third_mutation(plan, boundary)

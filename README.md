@@ -4,7 +4,9 @@
 
 | 插件 | 用途 | 运行依赖 |
 | --- | --- | --- |
-| [oracle-ppt-template](skills/oracle-ppt-template/README.md) | 安装或复用 PPT Master，安装 Oracle Brand 与 Layout，提供 Baseline Style | macOS、Python 3.11+、Git |
+| [oracle-ppt-template](skills/oracle-ppt-template/README.md) | 安装或复用 PPT Master，并安装注册 Oracle Brand、Oracle Layout 和 Baseline Style | macOS、Python 3.11+、Git |
+
+给 AI agent 分享完整套件时，使用[安装指引和可复制提示词](skills/oracle-ppt-template/README.md#让-ai-agent-安装三种模板)。
 
 ## 在 Codex 中安装
 
