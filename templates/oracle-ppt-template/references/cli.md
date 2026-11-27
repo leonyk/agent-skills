@@ -2,7 +2,7 @@
 
 执行前读取该安装包的 `--help`；入口缺失或参数不符时停止并报告版本不完整，不能自行拼接另一套安装流程。
 
-从技能根目录运行以下命令，使用 macOS 上的 Python 3.11+：
+从安装包根目录运行以下命令，使用 macOS 上的 Python 3.11+：
 
 ```sh
 python3 -B scripts/install.py --help
@@ -20,23 +20,26 @@ python3 -B scripts/install.py inspect --ppt-scope project \
   --project /absolute/project --home /absolute/isolated-home
 ```
 
-这些只读检查的范围参数不代表用户的安装选择。普通检查返回 `probe: not_run`；候选的 `unprobed` 不能作为兼容证据。需要实际探测时，增加 `--probe --work /absolute/private/work`，并为非托管运行时提供 `--python`。多个候选先用 `--runtime` 指定真实目录。探测只写隔离工作目录；`plan` 也会检查兼容性。
+这些只读检查的范围参数不代表用户的安装选择。结果没有候选，或探测返回 `runtime_action: install` 时，提示用户先安装 PPT Master，再重新检查。 [PPT Master 安装说明](https://github.com/hugohe3/ppt-master)
+
+候选的 `unprobed` 表示尚未验证兼容性。实际探测时增加 `--probe --work /absolute/private/work`，并为非托管运行时提供 `--python`。有多个候选时，用 `--runtime` 指定选定的真实目录。探测只写隔离工作目录，`plan` 也会检查兼容性。
 
 ## 生成计划
 
-以下项目新安装示例假设用户已分别选择两个 `project` 范围，并给出项目根。把所有占位路径替换为实际绝对路径；`--python` 是本次选定的解释器。
+以下示例假设用户已分别选择两个 `project` 范围，并给出项目根和已有 PPT Master 的位置。把占位路径替换为实际绝对路径，`--python` 使用该运行时的解释器。
 
 ```sh
 python3 -B scripts/install.py plan \
   --ppt-scope project \
   --oracle-scope project \
   --project /absolute/project \
+  --runtime /absolute/project/.agents/skills/ppt-master \
   --python /absolute/python3 \
   --work /absolute/private/work \
   --out /absolute/private/work/plan.json
 ```
 
-两个全局选择对应 `--ppt-scope global --oracle-scope global`。复用已选候选时增加 `--runtime /absolute/ppt-master`，使用该候选的持久解释器绑定。`--runtime` 不构成改变范围的许可。
+两个全局选择对应 `--ppt-scope global --oracle-scope global`。传入所选全局候选的绝对路径和解释器，已有持久解释器绑定时沿用绑定。只对 `runtime_action: reuse` 的计划继续。计划要求安装运行时则回到检查步骤，请用户先安装 PPT Master。
 
 测试时增加 `--home /absolute/isolated-home`。工作目录必须独立于运行时及其状态目录，初次使用时为空或不存在。`--out` 必须位于 `--work` 内且尚不存在。后续计划可复用同一私有工作目录，但必须使用新的输出文件；`apply` 和 `recover` 始终使用原计划的工作目录。保留工作目录中的密钥、计划和回执，不能只移动一个 JSON 文件。新安装的依赖环境位于所选范围的持久路径，不搬移已创建的 venv。
 
@@ -53,8 +56,6 @@ python3 -B scripts/install.py apply \
 ```
 
 冲突时先向用户展示计划中的完整差异和备份安排。用户明确批准该计划后，在同一命令增加 `--confirm <plan-digest>`。仅持有摘要、过去批准了另一份计划或一般性安装请求，均不能代替这次冲突批准。
-
-`plan` 和 `apply` 都可用 `--archive /absolute/official-archive.tar.gz` 提供预下载的固定官方归档；入口仍校验归档哈希。未提供时由 `runtime.py` 下载固定版本。新安装的 `plan` 可在工作目录重建参考运行时，但不写目标。连接失败或超时后，用 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`http_proxy`、`https_proxy`、`all_proxy` 全部等于 `http://127.0.0.1:8080` 重试。
 
 修改成功返回 `status: committed` 和 `verified: true`。相同安装返回 `status: kept`、`registrar_invoked: false` 及 `backups_created: false`；还需读取回执 `value.verification` 中的验证记录。结合计划和回执报告实际目标、解释器及备份。过期计划必须重新生成；有冲突的新计划重新取得批准。不要为使计划通过而手动改写摘要或回执。
 
