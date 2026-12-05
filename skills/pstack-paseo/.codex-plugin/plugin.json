@@ -1,0 +1,10 @@
+{
+  "name": "pstack-paseo",
+  "version": "0.1.1",
+  "description": "在 Paseo 中复用 pstack 模型角色表和面板流程，通过 Paseo 派发并收集子代理结果。",
+  "author": {
+    "name": "Kai Yin"
+  },
+  "repository": "https://github.com/leonyk/agent-skills",
+  "skills": "./skills/"
+}
