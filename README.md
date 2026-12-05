@@ -1,26 +1,28 @@
 # Agent Skills
 
-此仓库收录可分享给 AI agent 使用的技能、模板与指引。
+English | [简体中文](README.zh-CN.md)
 
-## Codex 技能
+This repository contains skills, templates, and guides you can share with AI agents.
 
-| 技能 | 用途 | 运行依赖 |
+## Codex skills
+
+| Skill | Purpose | Requirements |
 | --- | --- | --- |
-| [pstack-paseo](skills/pstack-paseo/skills/pstack-paseo/SKILL.md) | 在 Paseo 中运行 pstack 的 Arena 和 Interrogate 面板 | Paseo CLI 与 MCP、pstack、Python 3 |
+| [pstack-paseo](skills/pstack-paseo/skills/pstack-paseo/SKILL.md) | Run pstack Arena and Interrogate panels in Paseo | Paseo CLI and MCP, pstack, Python 3 |
 
-添加公开 marketplace 并安装插件。
+Add the public marketplace and install the plugin.
 
 ```sh
 codex plugin marketplace add leonyk/agent-skills
 codex plugin add pstack-paseo@agent-skills
 ```
 
-开启启用了 Paseo 工具的 Codex 会话，调用 `$pstack-paseo:pstack-paseo`，并指定 Arena 或 Interrogate 任务。适配器读取 Codex 配置目录中的 `pstack-models.md`。如果角色表使用 `grok-4.7` 或 `grok-4.6`，对应的 Grok 目录需要提供 `oci-grok-47` 或 `oci-grok-46`。
+Start a Codex session with Paseo tools enabled. Invoke `$pstack-paseo:pstack-paseo` and specify the Arena or Interrogate task. The adapter reads `pstack-models.md` from your Codex configuration directory. If the role sheet uses `grok-4.7` or `grok-4.6`, the Grok model catalog must include `oci-grok-47` or `oci-grok-46`, respectively.
 
-## 模板
+## Templates
 
-| 模板套件 | 用途 | 安装器环境 |
+| Template bundle | Purpose | Installer requirements |
 | --- | --- | --- |
-| [Oracle PPT 模板](templates/oracle-ppt-template/README.md) | 在 PPT Master 安装并注册 Oracle Brand、Oracle Layout 和 Baseline Style | macOS、Python 3.11+、Git |
+| [Oracle PPT templates](templates/oracle-ppt-template/README.md) | Install and register Oracle Brand, Oracle Layout, and Baseline Style in PPT Master | macOS, Python 3.11+, Git |
 
-分享时，把[安装指引和可复制提示词](templates/oracle-ppt-template/README.md#让-ai-agent-安装三种模板)发给接收方。
+To share the bundle, send the recipient the [installation guide and ready-to-copy prompt](templates/oracle-ppt-template/README.md#让-ai-agent-安装三种模板).
